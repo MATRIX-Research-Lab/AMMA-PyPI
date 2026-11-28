@@ -5,6 +5,8 @@ P value is at most ``q`` are retained, and the Benjamini-Hochberg rule at level
 ``q`` is applied to the response-side P values of the retained pairs.  The
 exposure-side P value is a function of the counts, the exposure and the
 covariates alone, so the retained set does not depend on the response.
+This outcome-side adjustment is not a general FDR guarantee for the full
+mediation null.
 
 This module corresponds to ``amma_step3.R`` of the R package AMMA.
 """
@@ -35,7 +37,8 @@ class Step3Result:
         Pairs retained on the exposure side.
     q_value : ndarray
         Benjamini-Hochberg adjusted response-side P value within the retained
-        pairs, and one for a pair that is not retained.
+        pairs, and one for a pair that is not retained. It is not a joint
+        mediation-adjusted P value.
     reported : ndarray of bool
         Retained pairs whose adjusted value is at most the level.
     n_retained : int

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Clarify that the Step-3 adjustment is outcome-side only and does not
+  generally control false discovery rate over the full mediation null.
+- Reject constant Boolean binary outcomes, non-integer convergence limits,
+  and offset labels that do not match labeled samples.
+
 ## 0.1.0
 
 Initial version: the Python implementation of AMMA, mediation analysis of

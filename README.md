@@ -5,9 +5,9 @@ of microbiome abundance and prevalence. For an exposure, the taxa of a
 microbiome count table as high-dimensional mediators, and a continuous,
 binary, ordinal or count outcome, AMMA tests whether the abundance part or
 the presence part of each taxon mediates the association between the
-exposure and the outcome, and reports (taxon, part) pairs with control of the
-false discovery rate. Natural direct and indirect effects are estimated as a
-secondary analysis.
+exposure and the outcome, and reports (taxon, part) pairs that meet the
+Step-3 reporting rule. Natural direct and indirect effects are estimated as
+a secondary analysis.
 
 The package implements the method of the R package AMMA and is tested for
 numerical agreement with it (see [Agreement with the R package](#agreement-with-the-r-package)).
@@ -70,7 +70,9 @@ either an absent taxon or a present taxon below detection.
    `alpha` are retained, and the Benjamini-Hochberg procedure at level
    `alpha` is applied to the outcome-side P values of the retained pairs. A
    retained pair whose adjusted outcome-side P value is at most `alpha` is
-   reported.
+   reported. The adjustment is outcome-side only; the rule does not generally
+   control the false discovery rate over the full mediation null at `alpha`.
+   Treat reported pairs as candidates for follow-up.
 
 ## The default analysis
 
@@ -104,11 +106,11 @@ are the ordered categories, and its categories are coded `1, ..., K` before
 the analysis; a count outcome holds nonnegative integers. Sample names must be
 unique.
 
-The seed determines every random number of the analysis: the
-cross-validation folds of Step 2 and the Monte Carlo draws of the binary and
-ordinal outcome models. These random numbers are those that the R package
-AMMA generates from the same seed, so the two implementations give the same
-results for the same data and seed.
+The analysis seed controls the Step-2 cross-validation folds. Posterior
+integration for binary and ordinal outcomes uses 2,000 draws in chunks of
+250, with a fixed seed of 1 plus the chunk number (starting at 1).
+The Python package uses the same fold and draw streams as the R package
+under its default random-number settings.
 
 ### Results
 

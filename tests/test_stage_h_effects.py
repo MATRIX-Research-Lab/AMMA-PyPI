@@ -19,6 +19,7 @@ The de-sparsified exposure coefficient, which replaces the refit when the
 refit fails, is compared for the four outcome types at ``1e-9``.
 """
 
+from dataclasses import replace
 from functools import cache
 
 import numpy as np
@@ -121,6 +122,39 @@ def test_effects_from_reference_step1(response, record_agreement):
     worst = compare_effects(amma.effects(res), load("effects")[response])
     for key, value in worst.items():
         record_agreement(f"h.{response}.{key}", value)
+
+
+def test_selected_overall_effect_sums_whole_taxa_once():
+    res = fit_from_reference("main", "gaussian")
+    reported = res.reported_pairs()
+    effects = amma.effects(res).effects
+    taxa = np.unique(reported["index"])
+    full = (effects["effect"] == "NIE") & np.isin(effects["j"], taxa)
+    reported_parts = {
+        (j, "NIE_a" if part == "abundance" else "NIE_p")
+        for j, part in zip(reported["index"], reported["part"])
+    }
+    selected_part_sum = sum(
+        est for j, effect, est in zip(effects["j"], effects["effect"], effects["estimate"])
+        if (j, effect) in reported_parts
+    )
+    whole_taxon_sum = np.sum(effects["estimate"][full])
+    assert taxa.size > 0
+    assert abs(whole_taxon_sum - selected_part_sum) > 0.1
+    np.testing.assert_allclose(
+        effects["estimate"][effects["effect"] == "OIE_selected"], [whole_taxon_sum]
+    )
+
+    # Reporting the second tested part of an already reported taxon should
+    # neither add the taxon to the sum again nor change its whole-taxon NIE.
+    j = res.table["j"]
+    dual_flags = res.table["reported"] | (j == 14)
+    assert np.count_nonzero(dual_flags) == reported.nrow + 1
+    both_parts = replace(res, table=res.table.with_columns(reported=dual_flags))
+    revised = amma.effects(both_parts).effects
+    np.testing.assert_allclose(
+        revised["estimate"][revised["effect"] == "OIE_selected"], [whole_taxon_sum]
+    )
 
 
 def test_effects_settings():

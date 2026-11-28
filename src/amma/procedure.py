@@ -119,7 +119,8 @@ class AmmaResult:
             ``converged``, ``retained`` (exposure-side P value at most
             ``alpha``), ``outcome_q`` (the Benjamini-Hochberg adjusted
             outcome-side P value among the retained pairs, missing for a pair
-            that is not retained) and ``reported``.  With
+            that is not retained; not a joint mediation-adjusted P value) and
+            ``reported``. With
             ``adjustment="pds"`` the column ``identification`` gives the
             status of every tested coefficient.
         """
@@ -385,8 +386,8 @@ def _fit(
     scale, the anchor of the count outcome, the variance of the ordinal
     outcome, the cap of the adjustment set, a Step-1 fit to reuse, and the
     random inputs of Step 2 (``foldid``, ``integration_uniforms``).  When the
-    random inputs are omitted they are those that R generates from ``seed``
-    (:mod:`amma.rcompat`).
+    inputs are omitted, the folds come from ``seed`` and posterior draws
+    use the fixed integration seed of 1 (:mod:`amma.rcompat`).
     """
     response_type = normalize_response_type(response_type)
     data = as_data(
@@ -784,7 +785,7 @@ def _check_covariates(covariates: Any, n: int) -> tuple[FloatArray | None, list[
 
 def _check_outcome(outcome: Any, outcome_type: str, n: int) -> FloatArray:
     values = outcome
-    if np.asarray(values).reshape(-1).size != n and not hasattr(values, "cat"):
+    if np.asarray(values).size != n:
         raise ValueError("`outcome` must hold one value per sample.")
     if hasattr(values, "isna") and bool(np.asarray(values.isna()).any()):
         raise ValueError("`outcome` must not contain missing values.")
@@ -799,8 +800,6 @@ def _check_outcome(outcome: Any, outcome_type: str, n: int) -> FloatArray:
             raise ValueError("A continuous outcome must take at least three distinct values.")
         return y
     if outcome_type == "binary":
-        if _is_logical(values):
-            return np.asarray(values, dtype=np.float64).reshape(-1)
         if _is_categorical(values) and not _numeric_objects(values):
             levels, codes = _levels(values)
             if len(levels) != 2:
@@ -880,6 +879,8 @@ def _check_rounds(rounds: Any, tol: Any, max_rounds: Any) -> tuple[int | str, fl
             or not isinstance(max_rounds, numbers.Real)
             or not math.isfinite(float(max_rounds))
             or float(max_rounds) < 1
+            or float(max_rounds) != round(float(max_rounds))
+            or float(max_rounds) > 2147483647
         ):
             raise ValueError("`step1_max_rounds` must be one positive integer.")
         return "convergence", float(tol), int(max_rounds)
@@ -889,6 +890,7 @@ def _check_rounds(rounds: Any, tol: Any, max_rounds: Any) -> tuple[int | str, fl
         or not math.isfinite(float(rounds))
         or float(rounds) < 1
         or float(rounds) != round(float(rounds))
+        or float(rounds) > 2147483647
     ):
         raise ValueError('`step1_rounds` must be one positive integer or "convergence".')
     return int(rounds), float(tol), int(max_rounds)
@@ -897,7 +899,8 @@ def _check_rounds(rounds: Any, tol: Any, max_rounds: Any) -> tuple[int | str, fl
 def _check_offsets(offsets: Any, n: int, sample_names: Sequence[str] | None) -> FloatArray | None:
     if offsets is None:
         return None
-    index = _names_of(offsets, "index") if hasattr(offsets, "index") else None
+    raw_index = getattr(offsets, "index", None)
+    index = _names_of(offsets, "index")
     try:
         values = np.asarray(offsets, dtype=np.float64).reshape(-1)
     except (TypeError, ValueError) as err:
@@ -908,9 +911,23 @@ def _check_offsets(offsets: Any, n: int, sample_names: Sequence[str] | None) -> 
         raise ValueError(
             f"`offsets` must be None or a numeric vector with one finite value per sample ({n})."
         )
-    if index is not None and sample_names is not None and set(index) == set(sample_names):
-        position = {name: i for i, name in enumerate(index)}
-        values = values[[position[name] for name in sample_names]]
+    if index is not None and sample_names is not None:
+        labels = [str(name) for name in sample_names]
+        positional = (
+            type(raw_index).__name__ == "RangeIndex"
+            and raw_index.start == 0
+            and raw_index.stop == n
+            and raw_index.step == 1
+            and raw_index.name is None
+        )
+        if len(set(index)) == n and set(index) == set(labels):
+            position = {name: i for i, name in enumerate(index)}
+            values = values[[position[name] for name in labels]]
+        elif not positional:
+            raise ValueError(
+                "The index of `offsets` must uniquely match the sample names; "
+                "use an array for offsets in sample order."
+            )
     return values
 
 
@@ -940,8 +957,8 @@ def fit(
 
     For every taxon of a count table, the procedure tests whether its
     abundance part or its presence part mediates the association between an
-    exposure and an outcome, and reports (taxon, part) pairs with control of
-    the false discovery rate.
+    exposure and an outcome, and reports (taxon, part) pairs that meet the
+    Step-3 reporting rule.
 
     **Model.**  For taxon ``j`` in sample ``i`` the observed count is the
     product of a presence indicator ``R_ij`` and a latent abundance
@@ -984,6 +1001,9 @@ def fit(
     **Step 3 (decision).**  The pairs whose exposure-side P value is at most
     ``alpha`` are retained, and the Benjamini-Hochberg procedure at level
     ``alpha`` is applied to the outcome-side P values of the retained pairs.
+    The adjustment is outcome-side only; the rule does not generally control
+    the false discovery rate over the full mediation null at ``alpha``.
+    Treat reported pairs as candidates for follow-up.
 
     **Taxa detected in one exposure group.**  When the design restricted to
     the samples in which a taxon is detected does not have full column rank,
@@ -1027,20 +1047,20 @@ def fit(
         the names ``z``, ``y`` and ``m`` followed by digits, which the
         outcome model gives other columns, are changed in the same way.
     seed : int
-        The seed from which the random numbers of the analysis are generated
-        (the cross-validation folds of Step 2 and the Monte Carlo draws of
-        the binary and ordinal outcome models).  With the same seed the
-        random numbers are those of the R package AMMA.
+        Controls the cross-validation folds of Step 2. Posterior integration
+        for binary and ordinal outcomes uses 2,000 draws in chunks of 250,
+        with a separate fixed seed of 1 plus the chunk number (starting at 1).
     alpha : float
         Level of Step 3 (0.10).
     offsets : array_like, shape (n,), optional
         ``None`` (the default), in which case the offsets are estimated by
         the alternating estimator of Step 1, or one value per sample, used as
-        the offsets after centering (a pandas Series indexed by the sample
-        names is matched by name).  The estimated offsets assume that the
-        sampling fraction does not depend on the exposure; for data in which
-        it may, offsets estimated by a method that accounts for this
-        dependence are supplied here, together with
+        the offsets after centering. With named samples, an explicitly
+        indexed pandas Series must match the sample names and is aligned by
+        name. Use an array for offsets in sample order. The estimated
+        offsets assume that the sampling fraction does not depend on the
+        exposure. For data in which it may, offsets estimated by a method
+        that accounts for this dependence are supplied here, together with
         ``prevalence_statistic="latent"``.
     prevalence_statistic : {"detection", "latent"}
         The exposure-side statistic of the presence part: from the logistic

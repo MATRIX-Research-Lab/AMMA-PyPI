@@ -46,6 +46,7 @@ import pytest
 
 from amma import rcompat
 from amma.procedure import _fit
+from amma.step3 import decide
 from conftest import (
     load,
     make_data,
@@ -59,6 +60,19 @@ from conftest import (
 RESPONSES = ("gaussian", "binary", "ordinal", "count")
 VALUES = ("estimate", "se", "statistic")
 EXPOSURE = ("exposure_p_marginal", "exposure_p_conditional", "exposure_scale", "exposure_cutoff")
+
+
+def test_exposure_gate_keeps_unusable_outcome_in_bh_denominator():
+    result = decide(
+        [0.01, 0.01, 0.2],
+        [0.03, 0.001, 0.001],
+        converged=[True, False, True],
+        level=0.05,
+    )
+    np.testing.assert_array_equal(result.retained, [True, True, False])
+    np.testing.assert_allclose(result.outcome_p, [0.03, 1, 0.001])
+    np.testing.assert_allclose(result.q_value, [0.06, 1, 1])
+    assert not result.reported.any()
 
 
 def reference_seed():

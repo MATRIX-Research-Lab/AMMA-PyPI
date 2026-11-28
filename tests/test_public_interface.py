@@ -99,6 +99,18 @@ def test_argument_validation():
         amma.fit(
             *common, "continuous", data.covariates, seed=1, step1_rounds="convergence", step1_tol=0
         )
+    with pytest.raises(ValueError, match="step1_max_rounds"):
+        amma.fit(
+            *common,
+            "continuous",
+            data.covariates,
+            seed=1,
+            step1_rounds="convergence",
+            step1_max_rounds=1.9,
+        )
+    from amma.procedure import _check_rounds
+
+    assert _check_rounds("convergence", 1e-3, 1.0) == ("convergence", 1e-3, 1)
     with pytest.raises(ValueError, match="offsets"):
         amma.fit(*common, "continuous", data.covariates, seed=1, offsets=np.zeros(3))
     for removed in (
@@ -153,6 +165,8 @@ def test_counts_exposure_and_outcome_checks():
         amma.fit(data.counts, data.exposure, np.arange(data.n) % 2, "continuous", **common)
     with pytest.raises(ValueError, match="0 and 1"):
         amma.fit(data.counts, data.exposure, np.arange(data.n) % 3, "binary", **common)
+    with pytest.raises(ValueError, match="both observed"):
+        amma.fit(data.counts, data.exposure, np.ones(data.n, dtype=bool), "binary", **common)
     with pytest.raises(ValueError, match="three observed categories"):
         amma.fit(data.counts, data.exposure, np.arange(data.n) % 2, "ordinal", **common)
     with pytest.raises(ValueError, match="nonnegative integers"):
@@ -168,6 +182,30 @@ def test_counts_exposure_and_outcome_checks():
             sample_names=duplicated,
             **common,
         )
+
+
+def test_pandas_response_length_and_offset_labels():
+    pd = pytest.importorskip("pandas")
+    from amma.procedure import _check_offsets
+
+    data = _small()
+    ids = [f"S{i}" for i in range(data.n)]
+    frame = pd.DataFrame(data.counts, index=ids)
+    args = (frame, data.exposure, data.response, "continuous", data.covariates)
+    with pytest.raises(ValueError, match="one value per sample"):
+        short = pd.Series([0, 1, 0], dtype="category")
+        amma.fit(frame, data.exposure, short, "binary", seed=1)
+    constant = pd.Categorical(np.ones(data.n), categories=[0, 1])
+    with pytest.raises(ValueError, match="exactly two levels"):
+        amma.fit(frame, data.exposure, constant, "binary", seed=1)
+    offsets = np.arange(data.n, dtype=float)
+    named = pd.Series(offsets, index=ids)
+    np.testing.assert_array_equal(_check_offsets(named.iloc[::-1], data.n, ids), offsets)
+    np.testing.assert_array_equal(_check_offsets(pd.Series(offsets), data.n, ids), offsets)
+    for label in (ids[1], "no-such-sample"):
+        bad = named.rename(index={ids[0]: label})
+        with pytest.raises(ValueError, match="must uniquely match"):
+            amma.fit(*args, seed=1, offsets=bad)
 
 
 def test_make_names_and_covariate_names():
