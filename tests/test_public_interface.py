@@ -275,6 +275,19 @@ def test_pandas_inputs_are_converted():
     assert np.array_equal(_check_outcome(np.array(["no", "yes", "no"]), "binary", 3), [0, 1, 0])
 
 
+def test_pandas_covariate_column_names_and_row_count():
+    pd = pytest.importorskip("pandas")
+    from amma.procedure import _check_covariates
+
+    duplicate_names = pd.DataFrame([[1.0, 4.0], [2.0, 3.0]], columns=["age", "age"])
+    x, names = _check_covariates(duplicate_names, 2)
+    np.testing.assert_array_equal(x, duplicate_names.to_numpy())
+    assert _covariate_names_of(names) == ["age", "age.1"]
+
+    with pytest.raises(ValueError, match="one row per sample"):
+        _check_covariates(pd.DataFrame({"group": ["a"]}), 2)
+
+
 def test_ordinal_outcome_is_recoded():
     """An ordinal outcome coded 0, 1, 2 gives the fit of the same outcome coded 1, 2, 3."""
     data = _small("ordinal")

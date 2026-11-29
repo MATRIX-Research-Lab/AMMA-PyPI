@@ -6,6 +6,9 @@
   generally control false discovery rate over the full mediation null.
 - Reject constant Boolean binary outcomes, non-integer convergence limits,
   and offset labels that do not match labeled samples.
+- Handle duplicate pandas covariate labels and validate row counts before
+  encoding categorical covariates.
+- Skip identical starting points when fitting the screening null mixture.
 
 ## 0.1.0
 

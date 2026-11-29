@@ -738,17 +738,22 @@ def _covariate_names(names: list[str]) -> list[str]:
 def _check_covariates(covariates: Any, n: int) -> tuple[FloatArray | None, list[str] | None]:
     if covariates is None:
         return None, None
+    shape_error = (
+        "`covariates` must be None, or a numeric matrix or data frame with one row per "
+        "sample and finite values."
+    )
     names: list[str] | None = None
     if _is_pandas_frame(covariates):
         frame = covariates
         if frame.shape[1] == 0:
             return None, None
+        if frame.shape[0] != n:
+            raise ValueError(shape_error)
         if bool(frame.isna().to_numpy().any()):
             raise ValueError("`covariates` must not contain missing values.")
         columns: list[FloatArray] = []
         names = []
-        for name in frame.columns:
-            col = frame[name]
+        for name, col in frame.items():
             label = str(name)
             if _is_logical(col):
                 columns.append(np.asarray(col, dtype=np.float64))
@@ -766,18 +771,12 @@ def _check_covariates(covariates: Any, n: int) -> tuple[FloatArray | None, list[
         try:
             x = np.asarray(covariates, dtype=np.float64)
         except (TypeError, ValueError) as err:
-            raise ValueError(
-                "`covariates` must be None, or a numeric matrix or data frame with one row per "
-                "sample and finite values."
-            ) from err
+            raise ValueError(shape_error) from err
         if x.ndim == 1:
             x = x.reshape(-1, 1)
             names = ["x1"]
     if x.ndim != 2 or x.shape[0] != n or not np.all(np.isfinite(x)):
-        raise ValueError(
-            "`covariates` must be None, or a numeric matrix or data frame with one row per "
-            "sample and finite values."
-        )
+        raise ValueError(shape_error)
     if x.shape[1] == 0:
         return None, None
     return x, names
@@ -1024,6 +1023,9 @@ def fit(
         Nonnegative counts, samples in rows and taxa in columns (a NumPy
         array or a pandas DataFrame, whose index and columns give the sample
         and taxon names).  At least 10 samples and 2 taxa.
+        Supply exposure, outcome and covariates in the row order of counts.
+        Their pandas indexes are ignored. Taxon labels may repeat. The
+        ``index`` column in results identifies each taxon by input position.
     exposure : array_like, shape (n,)
         The exposure: numeric, Boolean, or categorical with two levels (the
         second level in sorted or category order is coded 1).

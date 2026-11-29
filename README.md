@@ -104,7 +104,9 @@ categorical with two levels; an ordinal outcome is a pandas Categorical (in
 the order of its categories) or a numeric vector whose sorted distinct values
 are the ordered categories, and its categories are coded `1, ..., K` before
 the analysis; a count outcome holds nonnegative integers. Sample names must be
-unique.
+unique. Supply exposure, outcome and covariates in the row order of the
+counts. Their pandas indexes are ignored. Taxon labels may repeat, and the
+`index` column in results identifies each taxon by input position.
 
 The analysis seed controls the Step-2 cross-validation folds. Posterior
 integration for binary and ordinal outcomes uses 2,000 draws in chunks of

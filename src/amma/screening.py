@@ -198,7 +198,7 @@ def null_scale_mixture(t: FloatArray) -> dict[str, Any]:
             np.array([r_median(far)]) if k == 1 else np.array([np.min(far), np.max(far)]),
         ]
         best: tuple[float, float, FloatArray] | None = None
-        for mu_start in mu_sets:
+        for mu_start in dict.fromkeys(map(tuple, mu_sets)):
             for w0 in (1.0, 1.5):
                 f = em(
                     k,

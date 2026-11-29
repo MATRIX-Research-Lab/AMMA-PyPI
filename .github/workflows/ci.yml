@@ -2,9 +2,9 @@ name: Python package checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, devel]
   push:
-    branches: [main, 'audit/**']
+    branches: [main, devel, 'audit/**']
   workflow_dispatch:
 
 permissions:

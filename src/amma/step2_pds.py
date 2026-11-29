@@ -47,9 +47,9 @@ adjustment column is removed when it is constant, degenerate, or a duplicate
 earlier adjustment column that is kept; (2) a tested column that is constant
 or duplicates another tested column is not identified; (3) when the design
 has fewer columns than samples, a tested column that is an exact linear
-combination of the other columns is not identified.  A tested pair that is
-not identified has outcome-side P value one, so Step 3 neither retains nor
-reports it.
+combination of the other columns is not identified.  Step 3 uses an
+outcome-side P value of one for an unidentified pair and includes it in the
+Benjamini-Hochberg adjustment if it passes the exposure-side gate.
 """
 
 from __future__ import annotations
