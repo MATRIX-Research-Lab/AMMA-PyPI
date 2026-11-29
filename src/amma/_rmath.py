@@ -92,7 +92,11 @@ def pf1_upper(x: ArrayLike, df2: ArrayLike) -> FloatArray:
     x = np.asarray(x, dtype=np.float64)
     df2 = np.asarray(df2, dtype=np.float64)
     with np.errstate(invalid="ignore"):
-        return 2.0 * special.stdtr(df2, -np.sqrt(x))
+        root = np.sqrt(x)
+        tail = 2.0 * special.stdtr(df2, -root)
+        # For one residual degree of freedom T is Cauchy. Its exact tail
+        # avoids loss of precision near x = 0 and cancellation for large x.
+        return np.where(df2 == 1, (2.0 / np.pi) * np.arctan2(1.0, root), tail)[()]
 
 
 def two_sided_normal_p(z: ArrayLike) -> FloatArray:

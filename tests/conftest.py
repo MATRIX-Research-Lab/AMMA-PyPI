@@ -258,7 +258,7 @@ def coefficient_differences(fit: Any, ref: dict[str, Any]) -> tuple[float, float
     return float(np.max(diff)), float(np.max(units))
 
 
-def standard_error_difference(a: Any, b: Any) -> float:
+def standard_error_difference(a: Any, b: Any, *, relative_tolerance: float = 1e-5) -> float:
     """Largest relative difference of the standard errors of identified coefficients.
 
     A standard error above ``1e3`` belongs to a coefficient that the data do
@@ -267,8 +267,8 @@ def standard_error_difference(a: Any, b: Any) -> float:
     differences from ``4e-5`` to ``1e-2`` at standard errors of ``3e6``).  For
     such a coefficient the function requires only that both implementations
     report a standard error above ``1e3``.  The other standard errors are
-    compared at ``1e-5`` relative; the returned value is the largest relative
-    difference divided by that tolerance, so a value of at most one is
+    compared at ``relative_tolerance``; the returned value is the largest
+    relative difference divided by that tolerance, so a value of at most one is
     agreement.
     """
     a = np.asarray(a, dtype=float)
@@ -283,4 +283,4 @@ def standard_error_difference(a: Any, b: Any) -> float:
     if np.all(large):
         return 0.0
     rel = np.abs(a[~large] - b[~large]) / np.maximum(np.abs(b[~large]), 1e-6)
-    return float(np.max(rel / 1e-5))
+    return float(np.max(rel / relative_tolerance))
