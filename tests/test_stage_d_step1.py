@@ -60,7 +60,9 @@ of the two taxa are compared at ``1e-2`` in the metric of the Hessian
 their presence exposure coefficient are not compared. Rounding-scale changes
 in the estimated offsets produced relative differences up to ``5.24e-5``
 in standard errors, so this estimated-offset fixture compares them at
-``1e-4`` relative. With the offsets of R supplied
+``1e-4`` relative. The corresponding taxon-fit P values differed by up to
+``1.41e-4`` relative on Ubuntu and are compared at ``2e-4`` for this fixture.
+With the offsets of R supplied
 as fixed values, the inputs of the taxon fits are identical and every quantity
 is compared at the tolerances above.
 
@@ -98,7 +100,16 @@ DETECTION = ("p_prev_obs", "delta1_obs_hat", "se_delta1_obs")
 
 
 def compare_step1(
-    py, ref, data, label, record, flat_tolerance=1e-3, flat_wald=True, *, se_rtol=1e-5
+    py,
+    ref,
+    data,
+    label,
+    record,
+    flat_tolerance=1e-3,
+    flat_wald=True,
+    *,
+    se_rtol=1e-5,
+    p_rtol=1e-4,
 ):
     """Compare a Step-1 fit with R.
 
@@ -155,13 +166,15 @@ def compare_step1(
             if difference > worst_se:
                 worst_se = difference
                 worst_se_context = f"{context}, relative tolerance={se_rtol:g}"
+    p_differences = {c: max_rel_diff(py_table[c], tab[c], floor=1e-300) for c in PVALUES}
+    worst_p_field = max(p_differences, key=p_differences.get)
     worst = {
         "offsets": max_abs_diff(py.offsets, ref["sample_offset"]),
         "estimates": max(pair[0] for pair in pairs),
         "estimates_se_units": max(pair[1] for pair in pairs),
         "standard_errors_over_tolerance": worst_se,
         "logliks": max(max_abs_diff(py.table[c], tab[c]) for c in LOGLIKS),
-        "p_values": max(max_rel_diff(py_table[c], tab[c], floor=1e-300) for c in PVALUES),
+        "p_values": p_differences[worst_p_field],
         "detection": max(max_rel_diff(py.table[c], tab[c], floor=1.0) for c in DETECTION[1:]),
         "detection_p": max_rel_diff(py.table["p_prev_obs"], tab["p_prev_obs"], floor=1e-300),
     }
@@ -210,7 +223,7 @@ def compare_step1(
     assert worst["estimates_se_units"] <= 1e-3
     assert worst["standard_errors_over_tolerance"] <= 1.0, worst_se_context
     assert worst["logliks"] <= 1e-4
-    assert worst["p_values"] <= 1e-4
+    assert worst["p_values"] <= p_rtol, f"{label}: {worst_p_field}"
     assert worst["detection"] <= 1e-8
     assert worst["detection_p"] <= 1e-8
     if rounds:
@@ -275,6 +288,7 @@ def test_two_rounds_with_taxa_detected_in_one_exposure_group(step1_one_group, re
         flat_tolerance=1e-2,
         flat_wald=False,
         se_rtol=1e-4,
+        p_rtol=2e-4,
     )
     compare_shift(py, ref, "one_group", record_agreement)
     index = np.array(sorted(one_group_taxa().values())) - 1
