@@ -17,9 +17,9 @@ the reported indicators and the exposure models are identical.
 
 The de-sparsified exposure coefficient, which replaces the refit when the
 refit fails, is compared for the four outcome types at ``1e-9``.
-The one-group fixture uses ``3e-9`` absolute for the integrated binary
-direct-refit influence. Its numerical Jacobian amplifies platform-level
-floating-point differences.
+The integrated binary direct-refit influence uses ``3e-9`` absolute across
+fixtures, including its copy in the theta_Z parameter column. Its numerical
+Jacobian amplifies floating-point differences between BLAS kernels.
 """
 
 from dataclasses import replace
@@ -65,7 +65,11 @@ def fit_from_reference(which, response):
     )
 
 
-def compare_effects(eff, ref, tol=1e-9, se_tol=1e-8):
+def direct_influence_tolerance(engine):
+    return 3e-9 if engine == "integrated_binomial" else 1e-9
+
+
+def compare_effects(eff, ref, *, direct_engine, tol=1e-9, se_tol=1e-8):
     tab = ref["effects"]
     assert list(eff.effects["effect"]) == list(tab["effect"])
     assert np.array_equal(eff.effects["j"], np.asarray(tab["j"], dtype=float), equal_nan=True)
@@ -110,11 +114,16 @@ def compare_effects(eff, ref, tol=1e-9, se_tol=1e-8):
     assert worst["se_parts"] <= se_tol
     if "parameter_influence" in ref and ref["parameter_influence"] is not None:
         assert list(eff.components["parameter_names"]) == list(ref["parameter_names"])
-        worst["parameter_influence"] = max_abs_diff(
-            eff.components["parameter_influence"], ref["parameter_influence"]
-        )
+        parameter_diffs = []
+        for j, name in enumerate(eff.components["parameter_names"]):
+            diff = max_abs_diff(
+                eff.components["parameter_influence"][:, j], ref["parameter_influence"][:, j]
+            )
+            limit = direct_influence_tolerance(direct_engine) if name == "theta_Z" else tol
+            assert diff <= limit, name
+            parameter_diffs.append(diff)
+        worst["parameter_influence"] = max(parameter_diffs)
         worst["gradient"] = max_abs_diff(eff.components["gradient"], ref["gradient"])
-        assert worst["parameter_influence"] <= tol
         assert worst["gradient"] <= tol
     return worst
 
@@ -122,7 +131,9 @@ def compare_effects(eff, ref, tol=1e-9, se_tol=1e-8):
 @pytest.mark.parametrize("response", RESPONSES)
 def test_effects_from_reference_step1(response, record_agreement):
     res = fit_from_reference("main", response)
-    worst = compare_effects(amma.effects(res), load("effects")[response])
+    worst = compare_effects(
+        amma.effects(res), load("effects")[response], direct_engine=res.direct.engine
+    )
     for key, value in worst.items():
         record_agreement(f"h.{response}.{key}", value)
 
@@ -138,7 +149,8 @@ def test_selected_overall_effect_sums_whole_taxa_once():
         for j, part in zip(reported["index"], reported["part"])
     }
     selected_part_sum = sum(
-        est for j, effect, est in zip(effects["j"], effects["effect"], effects["estimate"])
+        est
+        for j, effect, est in zip(effects["j"], effects["effect"], effects["estimate"])
         if (j, effect) in reported_parts
     )
     whole_taxon_sum = np.sum(effects["estimate"][full])
@@ -166,7 +178,7 @@ def test_effects_settings():
     eff = amma.effects(res, contrast=(2, -1), draws=250, seed=7, level=0.9)
     ref = load("effects")["binary_variant"]
     assert eff.draws == int(scalar(ref["draws"])) == 250
-    compare_effects(eff, ref)
+    compare_effects(eff, ref, direct_engine=res.direct.engine)
 
 
 @pytest.mark.parametrize("response", RESPONSES)
@@ -176,7 +188,7 @@ def test_effects_one_group(response, record_agreement):
     ref = load("effects")["one_group"][response]
     eff = _effects(res, (1.0, 0.0), 0.95, 200, 1)
     assert "hurdle" in set(eff.effects["exposure_model"])
-    worst = compare_effects(eff, ref)
+    worst = compare_effects(eff, ref, direct_engine=res.direct.engine)
     record_agreement(f"h.one_group_{response}.estimate", worst["estimate"])
     record_agreement(f"h.one_group_{response}.se", worst["se"])
 
@@ -191,9 +203,7 @@ def test_direct_effect(which, response, record_agreement):
     assert np.array_equal(res.direct.active, np.atleast_1d(ref["active"]).astype(int))
     influence_diff = max_abs_diff(res.direct.influence, ref["influence"])
     coefficient_diff = max_abs_diff(res.direct.coefficients, ref["coefficients"])
-    integrated_one_group = which == "one_group" and res.direct.engine == "integrated_binomial"
-    influence_tol = 3e-9 if integrated_one_group else 1e-9
-    assert influence_diff <= influence_tol
+    assert influence_diff <= direct_influence_tolerance(res.direct.engine)
     assert coefficient_diff <= 1e-9
     ds = desparsified_direct(res.step2)
     table = ref["desparsified"]

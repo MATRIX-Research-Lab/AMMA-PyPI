@@ -230,7 +230,9 @@ def test_procedure_from_reference_step1(response, record_agreement):
 @pytest.mark.parametrize("response", RESPONSES)
 def test_effects(response, record_agreement):
     res = fit_from_reference(response)
-    worst = compare_effects(amma.effects(res), fx()["effects"][response])
+    worst = compare_effects(
+        amma.effects(res), fx()["effects"][response], direct_engine=res.direct.engine
+    )
     for key, value in worst.items():
         record_agreement(f"boxcox.effects_{response}.{key}", value)
 
@@ -298,7 +300,7 @@ def test_one_group_hurdle_effects():
         with pytest.raises(RuntimeError):
             amma.effects(res)
     else:
-        compare_effects(amma.effects(res), ref)
+        compare_effects(amma.effects(res), ref, direct_engine=res.direct.engine)
 
 
 def test_complete_procedure(record_agreement):
